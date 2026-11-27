@@ -163,6 +163,31 @@ export class AutoStradleExecutionService implements OnModuleInit {
           sideMultiplierB) /
         lotB;
 
+      // ---- TRIM: exit excess lots if desired lots dropped below open lots ----
+      const excessALots = Math.floor(netALots - desiredALots);
+      const excessBLots = Math.floor(netBLots - desiredBLots);
+
+      if (
+        Number.isFinite(desiredALots) &&
+        desiredALots >= 1 &&
+        excessALots > 0
+      ) {
+        this.logger.warn(
+          `TRIM LEG A: open=${netALots} desired=${desiredALots} excess=${excessALots}`,
+        );
+        await this.trimExcessLots(config, legA, excessALots, lotA, 'A');
+      }
+      if (
+        Number.isFinite(desiredBLots) &&
+        desiredBLots >= 1 &&
+        excessBLots > 0
+      ) {
+        this.logger.warn(
+          `TRIM LEG B: open=${netBLots} desired=${desiredBLots} excess=${excessBLots}`,
+        );
+        await this.trimExcessLots(config, legB, excessBLots, lotB, 'B');
+      }
+      // get remaining lots to place order for each leg
       let remainingALots = Math.max(0, desiredALots - netALots);
       let remainingBLots = Math.max(0, desiredBLots - netBLots);
 
@@ -1472,6 +1497,63 @@ export class AutoStradleExecutionService implements OnModuleInit {
     } catch (err) {
       this.logger.error('placeSingleLegIoc error', err?.stack || err);
       return null;
+    }
+  }
+
+  // Exits excess lots on ONE leg (opposite side of the leg's entry side)
+  private async trimExcessLots(
+    config: any,
+    leg: any,
+    excessLots: number,
+    lotSize: number,
+    label: 'A' | 'B',
+  ) {
+    try {
+      const exitSide: 'BUY' | 'SELL' = leg.side === 'BUY' ? 'SELL' : 'BUY';
+      let remaining = excessLots;
+
+      while (remaining > 0) {
+        const lots = Math.min(this.MAX_LOTS_PER_ORDER, remaining);
+        const qty = lots * lotSize;
+
+        // fresh price at current market, same 10% buffer logic as entries
+        const price = await this.getLimitPrice(
+          leg.exch,
+          leg.tokenNumber,
+          exitSide,
+        );
+
+        if (price === undefined) {
+          this.logger.error(
+            `TRIM price missing for ${leg.tradingSymbol}. Stopping trim.`,
+          );
+          return;
+        }
+
+        await this.throttleOrders(1);
+
+        const res = await this.ordersService.placeOrder({
+          buy_or_sell: exitSide === 'BUY' ? 'B' : 'S',
+          product_type: this.resolveProductType(config.productType),
+          exchange: leg.exch,
+          tradingsymbol: leg.tradingSymbol,
+          quantity: qty,
+          price_type: 'LMT',
+          price,
+          trigger_price: 0,
+          discloseqty: 0,
+          retention: 'IOC',
+          amo: 'NO',
+          remarks: `AUTO STRADLE TRIM ${label}`,
+        });
+
+        this.logger.debug(`Trim order ${label}: ${JSON.stringify(res)}`);
+
+        remaining -= lots;
+        await this.sleep(200);
+      }
+    } catch (err) {
+      this.logger.error('trimExcessLots error', err?.stack || err);
     }
   }
 }
