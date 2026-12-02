@@ -14,6 +14,7 @@ interface UnderlyingDayRange {
   dayHigh: number;
   dayLow: number;
   capturedAtIST: string;
+  lastRolledIST?: string; // ⭐ NEW — when the range was last moved forward
 }
 
 @Injectable()
@@ -48,6 +49,15 @@ export class AutoStradleRMSService implements OnModuleInit {
   );
   // frozen per config until the position closes; survives the 5s activeConfigs refresh
   private dayRangeStore = new Map<string, UnderlyingDayRange>();
+  // ⭐ NEW — after a new day high/low appears, wait this long (without the
+  // trigger being breached) before moving the frozen range to the new level
+  private readonly DAY_RANGE_ROLL_DELAY_MS = 10_000;
+
+  // ⭐ NEW — in-memory timers: when a new high/low was first noticed per config
+  private pendingRangeRoll = new Map<
+    string,
+    { highSince?: number; lowSince?: number }
+  >();
 
   private readonly thresholdRatio: number;
   private readonly underlyingMovePercent: number;
@@ -560,9 +570,10 @@ export class AutoStradleRMSService implements OnModuleInit {
       );
 
       if (!anyNetOpen) {
-        // only clear once the positions cache is actually loaded, otherwise a
-        // restart would wipe the frozen range before positions sync
-        if (netPositions.length > 0) this.dayRangeStore.delete(id);
+        if (netPositions.length > 0) {
+          this.dayRangeStore.delete(id);
+          this.pendingRangeRoll.delete(id); // ⭐ NEW
+        }
         delete config.underlyingDayRange;
         return;
       }
@@ -570,21 +581,23 @@ export class AutoStradleRMSService implements OnModuleInit {
       const nowIST = this.getISTTime();
       let range = this.dayRangeStore.get(id);
 
-      // a carried-over (NRML) position gets a fresh range on a new trading day
+      // new trading day for a carried-over (NRML) position
       if (range && range.capturedAtIST.slice(0, 10) !== nowIST.slice(0, 10)) {
         this.dayRangeStore.delete(id);
+        this.pendingRangeRoll.delete(id); // ⭐ NEW
         range = undefined;
       }
 
+      const tick = this.priceMap.get(
+        `${config.exchange}|${config.tokenNumber}`,
+      );
+
       if (!range) {
-        const tick = this.priceMap.get(
-          `${config.exchange}|${config.tokenNumber}`,
-        );
         const h = Number(tick?.h);
         const l = Number(tick?.l);
         if (!(h > 0) || !(l > 0)) {
           this.logger.warn(`Day high/low not available yet for ${config._id}`);
-          return; // retry on next tick
+          return;
         }
         range = { dayHigh: h, dayLow: l, capturedAtIST: nowIST };
         this.dayRangeStore.set(id, range);
@@ -597,6 +610,76 @@ export class AutoStradleRMSService implements OnModuleInit {
       const pct = Number(config.dayHighLowThresholdPercent || 0);
       const r2 = (n: number) => Number(n.toFixed(2));
 
+      // =====================================================
+      // ⭐ NEW — ROLL RANGE FORWARD ON NEW DAY HIGH / LOW
+      // New high/low seen -> start 10s timer. If after 10s the trigger
+      // has NOT been breached, move frozen dayHigh/dayLow to the new level
+      // (trigger levels are recalculated below from the updated range).
+      // =====================================================
+      const liveH = Number(tick?.h);
+      const liveL = Number(tick?.l);
+      const ltp = Number(tick?.lp);
+
+      if (liveH > 0 && liveL > 0) {
+        const nowMs = Date.now();
+        const pending = this.pendingRangeRoll.get(id) ?? {};
+
+        // trigger levels based on the range BEFORE rolling
+        const oldHighTrigger = range.dayHigh * (1 + pct / 100);
+        const oldLowTrigger = range.dayLow * (1 - pct / 100);
+
+        // ---- HIGH ----
+        if (liveH > range.dayHigh) {
+          if (!pending.highSince) {
+            pending.highSince = nowMs;
+            this.logger.log(
+              `🔼 New day high ${liveH} > frozen ${range.dayHigh} for ${id}. Roll in ${this.DAY_RANGE_ROLL_DELAY_MS / 1000}s if trigger not breached`,
+            );
+          }
+          const highBreached = enabled && ltp >= oldHighTrigger;
+          if (
+            !highBreached &&
+            nowMs - pending.highSince >= this.DAY_RANGE_ROLL_DELAY_MS
+          ) {
+            this.logger.log(
+              `📈 Day high rolled for ${id}: ${range.dayHigh} -> ${liveH}`,
+            );
+            range.dayHigh = liveH;
+            range.lastRolledIST = nowIST;
+            pending.highSince = undefined;
+          }
+        } else {
+          pending.highSince = undefined;
+        }
+
+        // ---- LOW ----
+        if (liveL < range.dayLow) {
+          if (!pending.lowSince) {
+            pending.lowSince = nowMs;
+            this.logger.log(
+              `🔽 New day low ${liveL} < frozen ${range.dayLow} for ${id}. Roll in ${this.DAY_RANGE_ROLL_DELAY_MS / 1000}s if trigger not breached`,
+            );
+          }
+          const lowBreached = enabled && ltp <= oldLowTrigger;
+          if (
+            !lowBreached &&
+            nowMs - pending.lowSince >= this.DAY_RANGE_ROLL_DELAY_MS
+          ) {
+            this.logger.log(
+              `📉 Day low rolled for ${id}: ${range.dayLow} -> ${liveL}`,
+            );
+            range.dayLow = liveL;
+            range.lastRolledIST = nowIST;
+            pending.lowSince = undefined;
+          }
+        } else {
+          pending.lowSince = undefined;
+        }
+
+        this.pendingRangeRoll.set(id, pending);
+      }
+      // ===================== END NEW BLOCK =====================
+
       config.underlyingDayRange = {
         dayHigh: range.dayHigh,
         dayLow: range.dayLow,
@@ -604,8 +687,9 @@ export class AutoStradleRMSService implements OnModuleInit {
         thresholdPercent: pct,
         highTriggerLevel: enabled ? r2(range.dayHigh * (1 + pct / 100)) : null,
         lowTriggerLevel: enabled ? r2(range.dayLow * (1 - pct / 100)) : null,
-        capturedAtIST: range.capturedAtIST, // frozen
-        lastUpdatedIST: nowIST, // every tick
+        capturedAtIST: range.capturedAtIST, // frozen at trade open
+        lastRolledIST: range.lastRolledIST ?? null, // ⭐ NEW
+        lastUpdatedIST: nowIST,
       };
     } catch (error) {
       this.logger.error('syncUnderlyingDayRange error', error?.stack || error);
