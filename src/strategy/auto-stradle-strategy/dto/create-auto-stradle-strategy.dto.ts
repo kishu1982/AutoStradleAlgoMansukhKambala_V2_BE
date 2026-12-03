@@ -130,4 +130,9 @@ export class CreateAutoStradleStrategyDto {
     | 'ABOVE';
   @IsOptional() @IsNumber() @Min(1) neutralizeCheckIntervalSec?: number;
   @IsOptional() @IsNumber() @Min(0) neutralizeMaxInvestment?: number;
+
+  // CE/PE LTP ratio exit
+  @IsOptional() @IsBoolean() exitOnCePeLtpRatio?: boolean;
+  @IsOptional() @IsNumber() @Min(0) cePeRatioUpper?: number;
+  @IsOptional() @IsNumber() @Min(0) cePeRatioLower?: number;
 }

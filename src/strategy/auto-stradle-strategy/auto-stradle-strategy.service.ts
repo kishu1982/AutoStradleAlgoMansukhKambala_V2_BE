@@ -95,6 +95,9 @@ export class AutoStradleStrategyService {
         neutralizeTriggerDirection: dto.neutralizeTriggerDirection ?? 'BELOW',
         neutralizeCheckIntervalSec: dto.neutralizeCheckIntervalSec ?? 10,
         neutralizeMaxInvestment: dto.neutralizeMaxInvestment ?? 150000,
+        exitOnCePeLtpRatio: dto.exitOnCePeLtpRatio ?? false,
+        cePeRatioUpper: dto.cePeRatioUpper ?? 1.55,
+        cePeRatioLower: dto.cePeRatioLower ?? 0.66,
       });
 
       const savedConfig = await this.autoStradleRepo.save(newConfig);
@@ -643,6 +646,9 @@ export class AutoStradleStrategyService {
     'neutralizeTriggerDirection',
     'neutralizeCheckIntervalSec',
     'neutralizeMaxInvestment',
+    'exitOnCePeLtpRatio',
+    'cePeRatioUpper',
+    'cePeRatioLower',
   ] as const;
 
   /**

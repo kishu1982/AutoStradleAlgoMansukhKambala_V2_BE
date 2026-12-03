@@ -1090,6 +1090,9 @@ runExitChecks()
       await this.checkDayHighLowExit(config); // ⭐ NEW
       if (config.exitStatus === 'EXITING') return;
 
+      await this.checkCePeLtpRatioExit(config); // ⭐ NEW
+      if (config.exitStatus === 'EXITING') return;
+
       await this.checkPnLExit(config);
 
       // future:
@@ -2966,6 +2969,57 @@ Place exit again
         config,
         `UNDERLYING_DAY_LOW_BREACHED day low=${r.dayLow} trigger=${r.lowTriggerLevel} (-${r.thresholdPercent}%) ltp=${ltp}`,
       );
+    }
+  }
+
+  // =====================================================
+  // CE / PE LTP RATIO EXIT
+  // ratio = CE leg livePrice / PE leg livePrice
+  // exit if ratio > upper  OR  ratio < lower
+  // uses leg.livePrice (exit-side price) already set in updateConfigLiveData
+  // =====================================================
+  private async checkCePeLtpRatioExit(config: any) {
+    try {
+      if (!config.exitOnCePeLtpRatio) return;
+
+      const upper = Number(config.cePeRatioUpper ?? 1.55);
+      const lower = Number(config.cePeRatioLower ?? 0.66);
+
+      const legs = config.legsData || [];
+      const ceLeg = legs.find((l: any) => this.getLegOptionType(l) === 'CE');
+      const peLeg = legs.find((l: any) => this.getLegOptionType(l) === 'PE');
+      if (!ceLeg || !peLeg) return;
+
+      // both legs must have an open position and a valid live price
+      if (!ceLeg.openNetQty || !peLeg.openNetQty) return;
+
+      const cePrice = Number(ceLeg.livePrice);
+      const pePrice = Number(peLeg.livePrice);
+      if (!(cePrice > 0) || !(pePrice > 0)) return;
+
+      const ratio = cePrice / pePrice;
+
+      // keep the latest value in the JSON for the frontend / debugging
+      config.cePeLtpRatio = Number(ratio.toFixed(4));
+
+      if (ratio > upper) {
+        await this.squareOffConfig(
+          config,
+          `CALL_PUT_LTP_RATIO_BREACHED side=UPPER ratio=${ratio.toFixed(4)} > ${upper} ` +
+            `(CE ${ceLeg.tradingSymbol}=${cePrice}, PE ${peLeg.tradingSymbol}=${pePrice})`,
+        );
+        return;
+      }
+
+      if (ratio < lower) {
+        await this.squareOffConfig(
+          config,
+          `CALL_PUT_LTP_RATIO_BREACHED side=LOWER ratio=${ratio.toFixed(4)} < ${lower} ` +
+            `(CE ${ceLeg.tradingSymbol}=${cePrice}, PE ${peLeg.tradingSymbol}=${pePrice})`,
+        );
+      }
+    } catch (error) {
+      this.logger.error('checkCePeLtpRatioExit error', error?.stack || error);
     }
   }
 }

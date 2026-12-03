@@ -111,6 +111,16 @@ export class AutoStradleDataEntity {
   @Column() neutralizeCheckIntervalSec?: number; // default 10
   @Column() neutralizeMaxInvestment?: number; // default 150000
 
+  // CE/PE LTP ratio exit
+  @Column({ type: 'boolean', default: false })
+  exitOnCePeLtpRatio?: boolean; // enable / disable
+
+  @Column({ type: 'number', default: 1.55 })
+  cePeRatioUpper?: number; // exit if CE livePrice / PE livePrice > this
+
+  @Column({ type: 'number', default: 0.66 })
+  cePeRatioLower?: number; // exit if CE livePrice / PE livePrice < this
+
   // timestamps for record keeping
   @CreateDateColumn()
   createdAt: Date;
