@@ -190,34 +190,48 @@ export class AutoStradleNeutralizeDeltaService {
     const ratioA = a.valueRatio > 0 ? a.valueRatio : a.liveValue / b.liveValue;
     const ratioB = b.valueRatio > 0 ? b.valueRatio : b.liveValue / a.liveValue;
 
-    // 3) trigger: find the leg whose own ratio satisfies the condition
-    const triggerValue = config.neutralizeTriggerRatio ?? 0.91;
+    // 3) trigger: each leg is checked against ITS OWN trigger (CE / PE)
     const direction = config.neutralizeTriggerDirection ?? 'BELOW';
-    const isHit = (r: number) =>
-      direction === 'BELOW' ? r < triggerValue : r > triggerValue;
+    const legacyTrigger = config.neutralizeTriggerRatio ?? 0.91; // fallback
+    const triggerCe = config.neutralizeTriggerRatioCe ?? legacyTrigger;
+    const triggerPe = config.neutralizeTriggerRatioPe ?? legacyTrigger;
 
-    // this.logger.debug(
-    //   `${tag} ${a.leg.tradingSymbol} ratio=${ratioA.toFixed(3)} | ` +
-    //     `${b.leg.tradingSymbol} ratio=${ratioB.toFixed(3)} | ${direction} ${triggerValue}`,
-    // );
+    const triggerFor = (rl: RunningLeg): number =>
+      rl.leg.optionType === 'CE'
+        ? triggerCe
+        : rl.leg.optionType === 'PE'
+          ? triggerPe
+          : legacyTrigger;
+
+    const isHit = (r: number, t: number) =>
+      direction === 'BELOW' ? r < t : r > t;
+
+    const evaluated = [
+      { rl: a, ratio: ratioA, trigger: triggerFor(a) },
+      { rl: b, ratio: ratioB, trigger: triggerFor(b) },
+    ];
+
     this.logger.warn(
-      `${tag} ${a.leg.tradingSymbol} ratio=${ratioA.toFixed(3)} | ` +
-        `${b.leg.tradingSymbol} ratio=${ratioB.toFixed(3)} | ${direction} ${triggerValue}`,
+      `${tag} ` +
+        evaluated
+          .map(
+            (e) =>
+              `${e.rl.leg.optionType} ${e.rl.leg.tradingSymbol} ratio=${e.ratio.toFixed(3)} trig=${e.trigger}`,
+          )
+          .join(' | ') +
+        ` | ${direction}`,
     );
 
-    const candidates = [
-      { rl: a, ratio: ratioA },
-      { rl: b, ratio: ratioB },
-    ].filter((c) => isHit(c.ratio));
-
+    const candidates = evaluated.filter((e) => isHit(e.ratio, e.trigger));
     if (!candidates.length) return; // not triggered
 
-    // if both legs ever qualify (e.g. ABOVE with trigger < 1), take the most extreme
-    candidates.sort((x, y) =>
-      direction === 'BELOW' ? x.ratio - y.ratio : y.ratio - x.ratio,
+    // if both legs breach in the same cycle, take the one that is further past its trigger
+    candidates.sort(
+      (x, y) => Math.abs(y.ratio - y.trigger) - Math.abs(x.ratio - x.trigger),
     );
     const target = candidates[0].rl;
     const ratio = candidates[0].ratio;
+    const triggerValue = candidates[0].trigger; // used below in the remarks
 
     // 4) qty = lot size * lots per trade
     const lots = config.neutralizeLotsPerTrade ?? 1;
@@ -242,7 +256,9 @@ export class AutoStradleNeutralizeDeltaService {
     }
 
     // 6) one IOC order on the triggered leg (same symbol / exchange / side)
-    const remarks = `NEUTRALIZED DELTA r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+    // const remarks = `NEUTRALIZED DELTA r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+    const remarks = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+
     this.logger.warn(
       `${tag} placing ${target.leg.side} ${qty} ${target.leg.tradingSymbol} | ${remarks} | ` +
         `livePrice=${target.livePrice} legLive=${legLive.toFixed(0)}`,

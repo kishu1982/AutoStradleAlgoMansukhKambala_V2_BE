@@ -91,7 +91,11 @@ export class AutoStradleStrategyService {
         dayHighLowThresholdPercent: dto.dayHighLowThresholdPercent ?? 0,
         neutralizeDeltaEnabled: dto.neutralizeDeltaEnabled ?? false,
         neutralizeLotsPerTrade: dto.neutralizeLotsPerTrade ?? 1,
-        neutralizeTriggerRatio: dto.neutralizeTriggerRatio ?? 0.91,
+        neutralizeTriggerRatio: dto.neutralizeTriggerRatio ?? 0.9,
+        neutralizeTriggerRatioCe:
+          dto.neutralizeTriggerRatioCe ?? dto.neutralizeTriggerRatio ?? 0.9,
+        neutralizeTriggerRatioPe:
+          dto.neutralizeTriggerRatioPe ?? dto.neutralizeTriggerRatio ?? 0.9,
         neutralizeTriggerDirection: dto.neutralizeTriggerDirection ?? 'BELOW',
         neutralizeCheckIntervalSec: dto.neutralizeCheckIntervalSec ?? 10,
         neutralizeMaxInvestment: dto.neutralizeMaxInvestment ?? 150000,
@@ -643,6 +647,8 @@ export class AutoStradleStrategyService {
     'neutralizeDeltaEnabled', // delta neutralization support
     'neutralizeLotsPerTrade',
     'neutralizeTriggerRatio',
+    'neutralizeTriggerRatioCe',
+    'neutralizeTriggerRatioPe',
     'neutralizeTriggerDirection',
     'neutralizeCheckIntervalSec',
     'neutralizeMaxInvestment',

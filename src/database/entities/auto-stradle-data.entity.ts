@@ -107,6 +107,11 @@ export class AutoStradleDataEntity {
   @Column() neutralizeDeltaEnabled?: boolean; // default false
   @Column() neutralizeLotsPerTrade?: number; // default 1
   @Column() neutralizeTriggerRatio?: number; // default 0.91
+  @Column({ type: 'number', nullable: true })
+  neutralizeTriggerRatioCe?: number; // trigger for the CE leg
+
+  @Column({ type: 'number', nullable: true })
+  neutralizeTriggerRatioPe?: number; // trigger for the PE leg
   @Column() neutralizeTriggerDirection?: 'BELOW' | 'ABOVE'; // default BELOW
   @Column() neutralizeCheckIntervalSec?: number; // default 10
   @Column() neutralizeMaxInvestment?: number; // default 150000

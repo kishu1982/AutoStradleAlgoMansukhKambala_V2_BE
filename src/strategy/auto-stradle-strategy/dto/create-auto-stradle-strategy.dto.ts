@@ -125,6 +125,8 @@ export class CreateAutoStradleStrategyDto {
   @IsOptional() @IsBoolean() neutralizeDeltaEnabled?: boolean;
   @IsOptional() @IsNumber() @Min(1) neutralizeLotsPerTrade?: number;
   @IsOptional() @IsNumber() @Min(0) neutralizeTriggerRatio?: number;
+  @IsOptional() @IsNumber() @Min(0) neutralizeTriggerRatioCe?: number;
+  @IsOptional() @IsNumber() @Min(0) neutralizeTriggerRatioPe?: number;
   @IsOptional() @IsIn(['BELOW', 'ABOVE']) neutralizeTriggerDirection?:
     | 'BELOW'
     | 'ABOVE';
