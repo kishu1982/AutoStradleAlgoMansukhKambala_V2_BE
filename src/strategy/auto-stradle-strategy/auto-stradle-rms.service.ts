@@ -51,7 +51,7 @@ export class AutoStradleRMSService implements OnModuleInit {
   private dayRangeStore = new Map<string, UnderlyingDayRange>();
   // ⭐ NEW — after a new day high/low appears, wait this long (without the
   // trigger being breached) before moving the frozen range to the new level
-  private readonly DAY_RANGE_ROLL_DELAY_MS = 10_000;
+  private readonly DAY_RANGE_ROLL_DELAY_MS = 15_000;
 
   // ⭐ NEW — in-memory timers: when a new high/low was first noticed per config
   private pendingRangeRoll = new Map<
