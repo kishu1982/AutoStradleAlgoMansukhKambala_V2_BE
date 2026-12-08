@@ -104,6 +104,16 @@ export class CreateAutoStradleStrategyDto {
 
   @IsOptional()
   @IsNumber()
+  @Min(0, { message: 'exitRatioCe cannot be negative' })
+  exitRatioCe?: number;
+
+  @IsOptional()
+  @IsNumber()
+  @Min(0, { message: 'exitRatioPe cannot be negative' })
+  exitRatioPe?: number;
+
+  @IsOptional()
+  @IsNumber()
   @Min(0, { message: 'vwapTriggerPercentage cannot be negative' })
   vwapTriggerPercentage?: number; // e.g. 0.50 represents 0.50%
 

@@ -87,6 +87,12 @@ export class AutoStradleDataEntity {
   @Column({ type: 'number', default: 1.75 })
   exitRatio: number;
 
+  @Column({ type: 'number', nullable: true })
+  exitRatioCe?: number; // exit band for the CE leg
+
+  @Column({ type: 'number', nullable: true })
+  exitRatioPe?: number; // exit band for the PE leg
+
   // VWAP support
   @Column({ type: 'number', nullable: true })
   vwapValue?: number; // backend-only, auto-updated ~every 1 min from getQuotes().ap (or lp fallback)

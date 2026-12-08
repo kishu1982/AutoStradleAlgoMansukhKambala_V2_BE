@@ -85,7 +85,9 @@ export class AutoStradleStrategyService {
         status: dto.status || 'ACTIVE',
         ceAmountMultiplier: dto.ceAmountMultiplier ?? 1,
         peAmountMultiplier: dto.peAmountMultiplier ?? 1,
-        exitRatio: dto.exitRatio ?? 1.75,
+        exitRatio: dto.exitRatio ?? 0.225,
+        exitRatioCe: dto.exitRatioCe ?? dto.exitRatio ?? 0.225,
+        exitRatioPe: dto.exitRatioPe ?? dto.exitRatio ?? 0.225,
         vwapTriggerPercentage: dto.vwapTriggerPercentage ?? 0.5, // ⭐ ADD THIS LINE
         dayHighLowExitEnabled: dto.dayHighLowExitEnabled ?? true,
         dayHighLowThresholdPercent: dto.dayHighLowThresholdPercent ?? 0,
@@ -641,6 +643,8 @@ export class AutoStradleStrategyService {
     'ceAmountMultiplier',
     'peAmountMultiplier',
     'exitRatio',
+    'exitRatioCe',
+    'exitRatioPe',
     'vwapTriggerPercentage', // ⭐ NEW
     'dayHighLowExitEnabled', // ⭐ NEW
     'dayHighLowThresholdPercent', // ⭐ NEW

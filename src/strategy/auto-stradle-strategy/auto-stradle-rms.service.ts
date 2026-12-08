@@ -1177,16 +1177,69 @@ runExitChecks()
   // e.g. ce=1.20, pe=1, exitRatio=0.5
   //   CE leg: base=1.20 → exit if liveRatio >= 1.70 OR <= 0.70
   //   PE leg: base=0.833 → exit if liveRatio >= 1.333 OR <= 0.333
+
+  // old method that use commond exit ratio value for thrashold ratio exit method
+  // private async checkRatioExit(config: any) {
+  //   const deviationThreshold = Number(
+  //     config.exitRatio ?? this.thresholdRatio ?? 0.5,
+  //   );
+
+  //   const ceMult = Number(config.ceAmountMultiplier ?? 1) || 1;
+  //   const peMult = Number(config.peAmountMultiplier ?? 1) || 1;
+
+  //   let triggeredLeg: any = null;
+  //   let triggeredInfo = '';
+
+  //   for (const leg of config.legsData || []) {
+  //     const type = this.getLegOptionType(leg);
+  //     if (!type) continue; // can't tell CE/PE → can't pick a baseline
+
+  //     const liveRatio = Number(leg.valueRatio || 0);
+
+  //     // No live ratio yet (other leg has no live value / tick missing) → skip.
+  //     // Needed now because the baseline is always non-zero, so a 0 live ratio
+  //     // would otherwise fall below the lower bound and trigger a false exit.
+  //     if (!liveRatio) continue;
+
+  //     const baseRatio = type === 'CE' ? ceMult / peMult : peMult / ceMult;
+
+  //     const upperBound = baseRatio + deviationThreshold;
+  //     const lowerBound = baseRatio - deviationThreshold;
+
+  //     if (liveRatio >= upperBound || liveRatio <= lowerBound) {
+  //       triggeredLeg = leg;
+  //       triggeredInfo =
+  //         `leg=${leg.tradingSymbol} type=${type} liveRatio=${liveRatio.toFixed(4)} ` +
+  //         `baseRatio=${baseRatio.toFixed(4)} (ce=${ceMult}, pe=${peMult}) ` +
+  //         `band=[${lowerBound.toFixed(4)}, ${upperBound.toFixed(4)}]`;
+  //       break;
+  //     }
+  //   }
+
+  //   if (!triggeredLeg) return;
+
+  //   await this.squareOffConfig(
+  //     config,
+  //     `RATIO_DEVIATION(${deviationThreshold}) ${triggeredInfo}`,
+  //   );
+  // }
+
+  // new method that use seprate value for exit ratio of each leg for exit ce exit ration for thrashold ratio exit method and pe exit ration for thrashold ratio exit method
   private async checkRatioExit(config: any) {
-    const deviationThreshold = Number(
+    // fallback for configs saved before exitRatioCe / exitRatioPe existed
+    const commonThreshold = Number(
       config.exitRatio ?? this.thresholdRatio ?? 0.5,
     );
+    const ceThreshold = Number(config.exitRatioCe ?? commonThreshold);
+    const peThreshold = Number(config.exitRatioPe ?? commonThreshold);
 
     const ceMult = Number(config.ceAmountMultiplier ?? 1) || 1;
     const peMult = Number(config.peAmountMultiplier ?? 1) || 1;
 
     let triggeredLeg: any = null;
     let triggeredInfo = '';
+    let triggeredType: 'CE' | 'PE' | null = null;
+    let triggeredThreshold = 0;
 
     for (const leg of config.legsData || []) {
       const type = this.getLegOptionType(leg);
@@ -1195,20 +1248,24 @@ runExitChecks()
       const liveRatio = Number(leg.valueRatio || 0);
 
       // No live ratio yet (other leg has no live value / tick missing) → skip.
-      // Needed now because the baseline is always non-zero, so a 0 live ratio
-      // would otherwise fall below the lower bound and trigger a false exit.
       if (!liveRatio) continue;
+
+      // each leg is judged against ITS OWN exit ratio
+      const legThreshold = type === 'CE' ? ceThreshold : peThreshold;
 
       const baseRatio = type === 'CE' ? ceMult / peMult : peMult / ceMult;
 
-      const upperBound = baseRatio + deviationThreshold;
-      const lowerBound = baseRatio - deviationThreshold;
+      const upperBound = baseRatio + legThreshold;
+      const lowerBound = baseRatio - legThreshold;
 
       if (liveRatio >= upperBound || liveRatio <= lowerBound) {
         triggeredLeg = leg;
+        triggeredType = type;
+        triggeredThreshold = legThreshold;
         triggeredInfo =
           `leg=${leg.tradingSymbol} type=${type} liveRatio=${liveRatio.toFixed(4)} ` +
           `baseRatio=${baseRatio.toFixed(4)} (ce=${ceMult}, pe=${peMult}) ` +
+          `exitRatio${type}=${legThreshold} ` +
           `band=[${lowerBound.toFixed(4)}, ${upperBound.toFixed(4)}]`;
         break;
       }
@@ -1218,7 +1275,7 @@ runExitChecks()
 
     await this.squareOffConfig(
       config,
-      `RATIO_DEVIATION(${deviationThreshold}) ${triggeredInfo}`,
+      `RATIO_DEVIATION_${triggeredType}(${triggeredThreshold}) ${triggeredInfo}`,
     );
   }
   // old verion to just check with live ratio
