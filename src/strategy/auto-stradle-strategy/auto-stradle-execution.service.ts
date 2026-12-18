@@ -1500,6 +1500,70 @@ export class AutoStradleExecutionService implements OnModuleInit {
     }
   }
 
+  // Places IOC orders on several legs together (same symbol/exchange/side as each leg's entry side)
+  async placeLegsIocTogether(
+    config: any,
+    orders: { leg: any; qty: number; remarks: string }[],
+  ) {
+    try {
+      if (!this.executionEnabled) {
+        this.logger.warn('Execution disabled - paired IOC skipped');
+        return null;
+      }
+
+      const valid = orders.filter((o) => o.qty > 0);
+      if (!valid.length) return null;
+
+      // fetch all prices first - if any is missing, place NOTHING
+      const prices = await Promise.all(
+        valid.map((o) =>
+          this.getLimitPrice(o.leg.exch, o.leg.tokenNumber, o.leg.side),
+        ),
+      );
+      const missingIdx = prices.findIndex((p) => p === undefined);
+      if (missingIdx !== -1) {
+        this.logger.error(
+          `No price for ${valid[missingIdx].leg.tradingSymbol}, paired IOC skipped (no leg placed)`,
+        );
+        return null;
+      }
+
+      await this.throttleOrders(valid.length);
+
+      const settled = await Promise.allSettled(
+        valid.map((o, i) =>
+          this.ordersService.placeOrder({
+            buy_or_sell: o.leg.side === 'BUY' ? 'B' : 'S',
+            product_type: this.resolveProductType(config.productType),
+            exchange: o.leg.exch,
+            tradingsymbol: o.leg.tradingSymbol,
+            quantity: o.qty,
+            price_type: 'LMT',
+            price: prices[i],
+            trigger_price: 0,
+            discloseqty: 0,
+            retention: 'IOC',
+            amo: 'NO',
+            remarks: o.remarks,
+          }),
+        ),
+      );
+
+      return settled.map((r, i) => ({
+        symbol: valid[i].leg.tradingSymbol,
+        qty: valid[i].qty,
+        ok:
+          r.status === 'fulfilled' &&
+          !!r.value &&
+          !((r.value as any).stat && (r.value as any).stat !== 'Ok'),
+        response: r.status === 'fulfilled' ? r.value : String(r.reason),
+      }));
+    } catch (err) {
+      this.logger.error('placeLegsIocTogether error', err?.stack || err);
+      return null;
+    }
+  }
+
   // Exits excess lots on ONE leg (opposite side of the leg's entry side)
   private async trimExcessLots(
     config: any,

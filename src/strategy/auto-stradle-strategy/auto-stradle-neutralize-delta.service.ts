@@ -24,6 +24,8 @@ export class AutoStradleNeutralizeDeltaService {
   private readonly MIN_GAP_AFTER_ORDER_MS = 8000; // JSON must refresh after a fill
   private readonly MAX_JSON_AGE_MS = 20000; // ignore stale RMS data
 
+  private readonly TRIGGERED_LEG_MULTIPLIER = 2; // triggered leg = lots * 2, other leg = lots * 1
+
   constructor(
     private readonly strategyService: AutoStradleStrategyService,
     private readonly executionService: AutoStradleExecutionService,
@@ -233,55 +235,116 @@ export class AutoStradleNeutralizeDeltaService {
     const ratio = candidates[0].ratio;
     const triggerValue = candidates[0].trigger; // used below in the remarks
 
-    // 4) qty = lot size * lots per trade
+    //   // 4) qty = lot size * lots per trade
+    //   const lots = config.neutralizeLotsPerTrade ?? 1;
+    //   const qty = target.lotSize * lots;
+    //   if (qty <= 0) {
+    //     this.logger.warn(
+    //       `${tag} skip: qty<=0 (lotSize=${target.lotSize}, lots=${lots})`,
+    //     );
+    //     return;
+    //   }
+
+    //   // 5) max live investment guard - per leg (only the leg being added to)
+    //   const maxInvest = config.neutralizeMaxInvestment ?? 150000;
+    //   const legLive = target.liveValue;
+    //   const projectedLeg = legLive + qty * target.livePrice;
+    //   if (projectedLeg > maxInvest) {
+    //     this.logger.warn(
+    //       `${tag} TRIGGERED but leg cap reached on ${target.leg.tradingSymbol}: ` +
+    //         `legLive=${legLive.toFixed(0)} projected=${projectedLeg.toFixed(0)} max=${maxInvest} - skipping`,
+    //     );
+    //     return;
+    //   }
+
+    //   // 6) one IOC order on the triggered leg (same symbol / exchange / side)
+    //   // const remarks = `NEUTRALIZED DELTA r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+    //   const remarks = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+
+    //   this.logger.warn(
+    //     `${tag} placing ${target.leg.side} ${qty} ${target.leg.tradingSymbol} | ${remarks} | ` +
+    //       `livePrice=${target.livePrice} legLive=${legLive.toFixed(0)}`,
+    //   );
+
+    //   this.lastOrderAt.set(id, Date.now());
+    //   // const res = await this.executionService.placeSingleLegIoc(
+    //   //   config,
+    //   //   target.leg,
+    //   //   qty,
+    //   //   remarks,
+    //   // );
+    //   // this.logger.debug(`${tag} order response: ${JSON.stringify(res)}`);
+    //   const res: any = await this.executionService.placeSingleLegIoc(
+    //     config,
+    //     target.leg,
+    //     qty,
+    //     remarks,
+    //   );
+    //   if (!res || (res.stat && res.stat !== 'Ok')) {
+    //     this.logger.error(`${tag} order NOT accepted: ${JSON.stringify(res)}`);
+    //   } else {
+    //     this.logger.warn(`${tag} order accepted: ${JSON.stringify(res)}`);
+    //   }
+    // }
+
+    // 4) qty: triggered leg = lots * 2, other leg = lots * 1
+    const other = target === a ? b : a;
     const lots = config.neutralizeLotsPerTrade ?? 1;
-    const qty = target.lotSize * lots;
-    if (qty <= 0) {
+    const targetLots = lots * this.TRIGGERED_LEG_MULTIPLIER;
+    const otherLots = lots;
+    const targetQty = target.lotSize * targetLots;
+    const otherQty = other.lotSize * otherLots;
+
+    if (targetQty <= 0 || otherQty <= 0) {
       this.logger.warn(
-        `${tag} skip: qty<=0 (lotSize=${target.lotSize}, lots=${lots})`,
+        `${tag} skip: qty<=0 (target=${targetQty}, other=${otherQty}, lotSizes=${target.lotSize}/${other.lotSize})`,
       );
       return;
     }
 
-    // 5) max live investment guard - per leg (only the leg being added to)
+    // 5) max live investment guard - per leg, BOTH legs are being added to
     const maxInvest = config.neutralizeMaxInvestment ?? 150000;
-    const legLive = target.liveValue;
-    const projectedLeg = legLive + qty * target.livePrice;
-    if (projectedLeg > maxInvest) {
+    const targetProjected = target.liveValue + targetQty * target.livePrice;
+    const otherProjected = other.liveValue + otherQty * other.livePrice;
+
+    if (targetProjected > maxInvest || otherProjected > maxInvest) {
       this.logger.warn(
-        `${tag} TRIGGERED but leg cap reached on ${target.leg.tradingSymbol}: ` +
-          `legLive=${legLive.toFixed(0)} projected=${projectedLeg.toFixed(0)} max=${maxInvest} - skipping`,
+        `${tag} TRIGGERED but leg cap reached: ` +
+          `${target.leg.tradingSymbol} projected=${targetProjected.toFixed(0)} | ` +
+          `${other.leg.tradingSymbol} projected=${otherProjected.toFixed(0)} | max=${maxInvest} - skipping both`,
       );
       return;
     }
 
-    // 6) one IOC order on the triggered leg (same symbol / exchange / side)
-    // const remarks = `NEUTRALIZED DELTA r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
-    const remarks = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+    // 6) place both legs together (IOC)
+    const remarksTarget = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+    const remarksOther = `NEUTRALIZED DELTA PAIR ${other.leg.optionType}`;
 
     this.logger.warn(
-      `${tag} placing ${target.leg.side} ${qty} ${target.leg.tradingSymbol} | ${remarks} | ` +
-        `livePrice=${target.livePrice} legLive=${legLive.toFixed(0)}`,
+      `${tag} placing ${target.leg.side} ${targetQty} ${target.leg.tradingSymbol} (triggered, ${targetLots} lots) + ` +
+        `${other.leg.side} ${otherQty} ${other.leg.tradingSymbol} (pair, ${otherLots} lots) | ${remarksTarget}`,
     );
 
     this.lastOrderAt.set(id, Date.now());
-    // const res = await this.executionService.placeSingleLegIoc(
-    //   config,
-    //   target.leg,
-    //   qty,
-    //   remarks,
-    // );
-    // this.logger.debug(`${tag} order response: ${JSON.stringify(res)}`);
-    const res: any = await this.executionService.placeSingleLegIoc(
-      config,
-      target.leg,
-      qty,
-      remarks,
-    );
-    if (!res || (res.stat && res.stat !== 'Ok')) {
-      this.logger.error(`${tag} order NOT accepted: ${JSON.stringify(res)}`);
-    } else {
-      this.logger.warn(`${tag} order accepted: ${JSON.stringify(res)}`);
+    const results = await this.executionService.placeLegsIocTogether(config, [
+      { leg: target.leg, qty: targetQty, remarks: remarksTarget },
+      { leg: other.leg, qty: otherQty, remarks: remarksOther },
+    ]);
+
+    if (!results) {
+      this.logger.error(`${tag} paired order NOT placed (see earlier log)`);
+      return;
+    }
+    for (const r of results) {
+      if (r.ok) {
+        this.logger.warn(
+          `${tag} accepted ${r.symbol} qty=${r.qty}: ${JSON.stringify(r.response)}`,
+        );
+      } else {
+        this.logger.error(
+          `${tag} NOT accepted ${r.symbol} qty=${r.qty}: ${JSON.stringify(r.response)}`,
+        );
+      }
     }
   }
   // =====================================================
