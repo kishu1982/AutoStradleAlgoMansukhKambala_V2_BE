@@ -788,25 +788,30 @@ Underlying	mround	Band (±)	Result
   // GET EFFECTIVE AMOUNT FOR LEG BASED ON CE/PE MULTIPLIER
   // =====================================================
 
-  //wihtout vwap trigger
+  // with vwap trigger
   // private getEffectiveAmountForLeg(
   //   config: AutoStradleDataEntity,
   //   leg: any,
   // ): number {
   //   try {
   //     const baseAmount = config.amountForLotCalEachLeg;
-
   //     if (!baseAmount) return baseAmount;
 
-  //     const ceMultiplier = config.ceAmountMultiplier ?? 1;
-  //     const peMultiplier = config.peAmountMultiplier ?? 1;
+  //     const withinTriggerBandUseOne = this.shouldForceMultiplierToOne(config);
+
+  //     const ceMultiplier = withinTriggerBandUseOne
+  //       ? 1
+  //       : (config.ceAmountMultiplier ?? 1);
+  //     const peMultiplier = withinTriggerBandUseOne
+  //       ? 1
+  //       : (config.peAmountMultiplier ?? 1);
 
   //     const multiplier =
   //       leg.optionType === 'CE'
   //         ? ceMultiplier
   //         : leg.optionType === 'PE'
   //           ? peMultiplier
-  //           : 1; // fallback for FUTIDX or unexpected types — no multiplier applied
+  //           : 1;
 
   //     return baseAmount * multiplier;
   //   } catch (error) {
@@ -818,7 +823,7 @@ Underlying	mround	Band (±)	Result
   //   }
   // }
 
-  // with vwap trigger
+  // without vwap trigger
   private getEffectiveAmountForLeg(
     config: AutoStradleDataEntity,
     leg: any,
@@ -827,20 +832,11 @@ Underlying	mround	Band (±)	Result
       const baseAmount = config.amountForLotCalEachLeg;
       if (!baseAmount) return baseAmount;
 
-      const withinTriggerBandUseOne = this.shouldForceMultiplierToOne(config);
-
-      const ceMultiplier = withinTriggerBandUseOne
-        ? 1
-        : (config.ceAmountMultiplier ?? 1);
-      const peMultiplier = withinTriggerBandUseOne
-        ? 1
-        : (config.peAmountMultiplier ?? 1);
-
       const multiplier =
         leg.optionType === 'CE'
-          ? ceMultiplier
+          ? (config.ceAmountMultiplier ?? 1)
           : leg.optionType === 'PE'
-            ? peMultiplier
+            ? (config.peAmountMultiplier ?? 1)
             : 1;
 
       return baseAmount * multiplier;
@@ -861,24 +857,24 @@ Underlying	mround	Band (±)	Result
   // If vwap or the trigger % aren't set, the feature is a no-op and the
   // configured multipliers are always used (existing behavior preserved).
   // =====================================================
-  private shouldForceMultiplierToOne(config: AutoStradleDataEntity): boolean {
-    const vwap = config.vwapValue;
-    const triggerPct = config.vwapTriggerPercentage ?? 0.5;
-    const underlyingLtp = config.ltp;
+  // private shouldForceMultiplierToOne(config: AutoStradleDataEntity): boolean {
+  //   const vwap = config.vwapValue;
+  //   const triggerPct = config.vwapTriggerPercentage ?? 0.5;
+  //   const underlyingLtp = config.ltp;
 
-    if (!vwap || !triggerPct || underlyingLtp === undefined) {
-      return false; // feature not configured — behave exactly as before
-    }
+  //   if (!vwap || !triggerPct || underlyingLtp === undefined) {
+  //     return false; // feature not configured — behave exactly as before
+  //   }
 
-    const triggerAmount = vwap * (triggerPct / 100);
-    const upperBound = vwap + triggerAmount;
-    const lowerBound = vwap - triggerAmount;
+  //   const triggerAmount = vwap * (triggerPct / 100);
+  //   const upperBound = vwap + triggerAmount;
+  //   const lowerBound = vwap - triggerAmount;
 
-    const isOutsideBand =
-      underlyingLtp > upperBound || underlyingLtp < lowerBound;
+  //   const isOutsideBand =
+  //     underlyingLtp > upperBound || underlyingLtp < lowerBound;
 
-    return !isOutsideBand; // outside band → use configured multipliers; inside → force 1
-  }
+  //   return !isOutsideBand; // outside band → use configured multipliers; inside → force 1
+  // }
 
   // =====================================================
   // CALCULATE LEG RATIOS BASED ON QUANTITIES

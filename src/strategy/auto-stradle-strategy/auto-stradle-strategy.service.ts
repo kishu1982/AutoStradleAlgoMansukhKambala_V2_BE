@@ -88,7 +88,7 @@ export class AutoStradleStrategyService {
         exitRatio: dto.exitRatio ?? 0.225,
         exitRatioCe: dto.exitRatioCe ?? dto.exitRatio ?? 0.225,
         exitRatioPe: dto.exitRatioPe ?? dto.exitRatio ?? 0.225,
-        vwapTriggerPercentage: dto.vwapTriggerPercentage ?? 0.5, // ⭐ ADD THIS LINE
+        // vwapTriggerPercentage: dto.vwapTriggerPercentage ?? 0.5, // ⭐ ADD THIS LINE
         dayHighLowExitEnabled: dto.dayHighLowExitEnabled ?? true,
         dayHighLowThresholdPercent: dto.dayHighLowThresholdPercent ?? 0,
         neutralizeDeltaEnabled: dto.neutralizeDeltaEnabled ?? false,
@@ -645,7 +645,7 @@ export class AutoStradleStrategyService {
     'exitRatio',
     'exitRatioCe',
     'exitRatioPe',
-    'vwapTriggerPercentage', // ⭐ NEW
+    // 'vwapTriggerPercentage', // ⭐ NEW
     'dayHighLowExitEnabled', // ⭐ NEW
     'dayHighLowThresholdPercent', // ⭐ NEW
     'neutralizeDeltaEnabled', // delta neutralization support
@@ -712,8 +712,7 @@ export class AutoStradleStrategyService {
       peAmountMultiplier:
         dto.peAmountMultiplier ?? current.peAmountMultiplier ?? 1,
       exitRatio: dto.exitRatio ?? current.exitRatio ?? 1.75,
-      vwapTriggerPercentage:
-        dto.vwapTriggerPercentage ?? current.vwapTriggerPercentage ?? 0.5, // was ?? 0
+      // vwapTriggerPercentage: dto.vwapTriggerPercentage ?? current.vwapTriggerPercentage ?? 0.5, // was ?? 0
     };
   }
   /**

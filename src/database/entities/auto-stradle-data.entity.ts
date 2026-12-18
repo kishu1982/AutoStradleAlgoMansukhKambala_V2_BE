@@ -97,8 +97,8 @@ export class AutoStradleDataEntity {
   @Column({ type: 'number', nullable: true })
   vwapValue?: number; // backend-only, auto-updated ~every 1 min from getQuotes().ap (or lp fallback)
 
-  @Column({ type: 'number', nullable: true })
-  vwapTriggerPercentage?: number; // user-set, e.g. 0.50 means 0.50%
+  // @Column({ type: 'number', nullable: true })
+  // vwapTriggerPercentage?: number; // user-set, e.g. 0.50 means 0.50%
 
   @Column({ type: 'date', nullable: true })
   vwapUpdatedAt?: Date; // useful for staleness checks/debugging
