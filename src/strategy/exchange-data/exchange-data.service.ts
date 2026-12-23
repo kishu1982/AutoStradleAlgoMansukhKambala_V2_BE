@@ -210,7 +210,12 @@ export class ExchangeDataService implements OnModuleInit {
         this.tradeRepo.deleteMany({ tradeDate: { $ne: today } as any }),
       ]);
 
-      await this.localStore.cleanupStale(['orders', 'trades']);
+      // await this.localStore.cleanupStale(['orders', 'trades']);
+      await this.localStore.cleanupStale([
+        'orders',
+        'trades',
+        'websocket-orders',
+      ]);
       this.lastCleanupDate = today;
       this.logger.log(
         `Cleanup done. Deleted orders: ${o?.deletedCount ?? 0}, trades: ${t?.deletedCount ?? 0}`,
@@ -571,6 +576,14 @@ export class ExchangeDataService implements OnModuleInit {
   // --------------------------------
   getClientUid() {
     return { AlgoId: this.clientUid };
+  }
+
+  // --------------------------------
+  // SAVE WEBSOCKET ORDER EVENTS
+  // --------------------------------
+
+  async saveWebsocketOrderEvent(order: any): Promise<void> {
+    await this.localStore.saveWebsocketOrder(order);
   }
 
   // --------------------------------

@@ -132,16 +132,27 @@ export class WebsocketService implements OnModuleInit, OnModuleDestroy {
         },
 
         // 📦 ORDER UPDATES (Update order data optional)
-        order: (order: any) => {
-          this.logger.log(
-            `📦 ORDER | ${order?.norenordno ?? ''} | Status: ${
-              order?.status ?? ''
-            }`,
-          );
-          // this.logger.debug(`Order update received: ${JSON.stringify(order)}`);
-          // calling exchange data service to update order book cache
-          if (order?.status === 'COMPLETE') {
-            this.exchangeDataService.forceSyncFromWebsocket();
+        // 📦 ORDER UPDATES
+        order: async (order: any) => {
+          try {
+            this.logger.log(
+              `📦 ORDER | ${order?.norenordno ?? ''} | Status: ${
+                order?.status ?? ''
+              }`,
+            );
+
+            // 1. Save every raw WebSocket order event locally
+            await this.exchangeDataService.saveWebsocketOrderEvent(order);
+
+            // 2. Sync existing exchange data after completed order
+            if (order?.status === 'COMPLETE') {
+              await this.exchangeDataService.forceSyncFromWebsocket();
+            }
+          } catch (err) {
+            this.logger.error(
+              'Failed to process WebSocket order update',
+              this.normalizeError(err),
+            );
           }
         },
       };

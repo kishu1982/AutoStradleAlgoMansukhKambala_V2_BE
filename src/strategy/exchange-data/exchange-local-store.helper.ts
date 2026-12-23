@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { promises as fs } from 'fs';
 import * as path from 'path';
 
-type Resource = 'orders' | 'trades' | 'netpositions';
+type Resource = 'orders' | 'trades' | 'netpositions' | 'websocket-orders';
 
 @Injectable()
 export class ExchangeLocalStoreHelper {
@@ -18,6 +18,7 @@ export class ExchangeLocalStoreHelper {
     orders: Promise.resolve(),
     trades: Promise.resolve(),
     netpositions: Promise.resolve(),
+    'websocket-orders': Promise.resolve(),
   };
 
   // for net positions creation
@@ -115,6 +116,46 @@ export class ExchangeLocalStoreHelper {
   }
 
   // --------------------------------
+  // WEBSOCKET ORDER EVENTS
+  // --------------------------------
+
+  /**
+   * Save every raw order update received through WebSocket.
+   * Append-only storage: every event is preserved.
+   */
+  async saveWebsocketOrder(order: any): Promise<void> {
+    if (!order || typeof order !== 'object') {
+      return;
+    }
+
+    const today = this.todayIST();
+
+    const record = {
+      receivedAt: new Date().toISOString(),
+      tradeDate: today,
+      norenordno: order.norenordno ?? null,
+      status: order.status ?? null,
+      raw: order,
+    };
+
+    await this.withLock('websocket-orders', async () => {
+      const existing = await this.read('websocket-orders');
+
+      // Keep only today's records
+      const todayRecords = existing.filter((item) => item?.tradeDate === today);
+
+      await this.write('websocket-orders', [record, ...todayRecords]);
+    });
+  }
+
+  /**
+   * Read saved WebSocket order events.
+   */
+  readWebsocketOrders(): Promise<any[]> {
+    return this.read('websocket-orders');
+  }
+
+  // --------------------------------
   // DAILY CLEANUP (drops records whose tradeDate is not today IST)
   // --------------------------------
 
@@ -164,7 +205,20 @@ export class ExchangeLocalStoreHelper {
   // LOW LEVEL
   // --------------------------------
 
+  // private filePath(resource: Resource) {
+  //   return path.join(this.baseDir, `${resource}.json`);
+  // }
+
+  // now with webhook data of orders
   private filePath(resource: Resource) {
+    if (resource === 'websocket-orders') {
+      return path.join(
+        this.baseDir,
+        'websocketOrders',
+        'websocket-orders.json',
+      );
+    }
+
     return path.join(this.baseDir, `${resource}.json`);
   }
 
