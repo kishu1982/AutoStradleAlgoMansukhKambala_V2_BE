@@ -15,10 +15,30 @@ import { UpdateAutoStradleStrategyDto } from './dto/UpdateAutoStradleStrategyDto
 export class AutoStradleStrategyService {
   private readonly logger = new Logger(AutoStradleStrategyService.name);
 
+  private extraSubscriptions = new Set<string>(); // for auto update params part to subscribe future contracts so that we get vwap and ltp for future contracts
+
   constructor(
     @InjectRepository(AutoStradleDataEntity)
     private readonly autoStradleRepo: MongoRepository<AutoStradleDataEntity>,
   ) {}
+
+  // This method allows setting extra subscriptions for the service. It takes an array of keys (strings) and stores them in a Set to ensure uniqueness. These extra subscriptions can be used for additional data fetching or monitoring purposes, such as subscribing to future contracts to receive VWAP and LTP updates.
+  setExtraSubscriptions(keys: string[]): void {
+    this.extraSubscriptions = new Set(keys);
+  }
+
+  // this is to suto update data in config params
+  // atomic $set: touches only the given fields
+  async updateAutoParams(
+    id: string,
+    patch: Record<string, number>,
+  ): Promise<void> {
+    if (!ObjectId.isValid(id)) return;
+    await this.autoStradleRepo.updateOne(
+      { _id: new ObjectId(id) },
+      { $set: { ...patch, updatedAt: new Date() } },
+    );
+  }
 
   /**
    * Create a new AutoStradleStrategy configuration
@@ -563,6 +583,10 @@ export class AutoStradleStrategyService {
         }
       });
 
+      // to get future contact subscription done for websocket
+      this.extraSubscriptions.forEach((key) => subscriptions.add(key));
+
+      // now main list
       const list = Array.from(subscriptions);
 
       return list;

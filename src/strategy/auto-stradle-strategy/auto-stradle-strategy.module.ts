@@ -17,6 +17,7 @@ import { AutoSquareOffAllPositionsService } from './Auto-square-off-all-position
 import { VwapCacheService } from './vwap-cache.service';
 import { AutoStradleUnderlyingDiffService } from './auto-stradle-underlying-diff.service';
 import { AutoStradleNeutralizeDeltaService } from './auto-stradle-neutralize-delta.service';
+import { AutoStradleParamUpdaterService } from './auto-stradle-param-updater.service';
 
 @Module({
   imports: [
@@ -35,9 +36,10 @@ import { AutoStradleNeutralizeDeltaService } from './auto-stradle-neutralize-del
     AutoStradleRMSService, // ⭐ ADD THIS
     AutoSquareOffService,
     AutoSquareOffAllPositionsService, // ⭐ ADD THIS
-    VwapCacheService, // ⭐ NEW
+    // VwapCacheService, // ⭐ NEW
     AutoStradleUnderlyingDiffService, // ⭐ add
     AutoStradleNeutralizeDeltaService, // neutralization of delta for stradle positions
+    AutoStradleParamUpdaterService,
   ],
   exports: [AutoStradleStrategyService, AutoStradleRuntimeHelper],
 })

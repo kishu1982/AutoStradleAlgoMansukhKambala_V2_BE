@@ -9,6 +9,7 @@ import * as path from 'path';
 import { AutoStradleRMSService } from './auto-stradle-rms.service';
 import { ExchangeDataService } from '../exchange-data/exchange-data.service';
 import { ConfigService } from '@nestjs/config';
+import { AutoStradleParamUpdaterService } from './auto-stradle-param-updater.service';
 
 // making it dynamic
 interface IndexMasterEntry {
@@ -54,6 +55,8 @@ export class AutoStradleRuntimeHelper implements OnModuleInit {
     private readonly rmsService: AutoStradleRMSService,
     private readonly exchangeDataService: ExchangeDataService, // ⭐ ADD
     private readonly configService: ConfigService, // for getting value of env like max lot cap
+    // add to the constructor
+    private readonly paramUpdater: AutoStradleParamUpdaterService, // for autoupdate part
   ) {}
 
   // =====================================================
@@ -101,6 +104,8 @@ export class AutoStradleRuntimeHelper implements OnModuleInit {
       this.updateMarketData(feed);
       // sending data to rms file for live pnl update and Riskmanagement
       this.rmsService.handleTick(feed);
+      // cache future ticks for auto-updating CE multiplier, exit ratio, neutralize triggers and max investment
+      this.paramUpdater.handleTick(feed);
     } catch (error) {
       this.logger.error(`handleWebsocketTick error`, error?.stack || error);
     }
