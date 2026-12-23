@@ -12,6 +12,7 @@ interface RunningLeg {
   livePrice: number;
   liveValue: number;
   valueRatio: number; // from the RMS json
+  underlyingPrice: number; // for adding in message
 }
 
 @Injectable()
@@ -317,12 +318,25 @@ export class AutoStradleNeutralizeDeltaService {
     }
 
     // 6) place both legs together (IOC)
-    const remarksTarget = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
-    const remarksOther = `NEUTRALIZED DELTA PAIR ${other.leg.optionType}`;
+    // const remarksTarget = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue}`;
+    // const remarksOther = `NEUTRALIZED DELTA PAIR ${other.leg.optionType}`;
+
+    // remarks with underlying price
+    const underlyingPrice = Number(config.ltp ?? 0);
+
+    const remarksTarget = `NEUTRALIZED DELTA ${target.leg.optionType} r=${ratio.toFixed(3)} ${direction} ${triggerValue} | IDX=${underlyingPrice}`;
+
+    const remarksOther = `NEUTRALIZED DELTA PAIR ${other.leg.optionType} | IDX=${underlyingPrice}`;
+
+    // this.logger.warn(
+    //   `${tag} placing ${target.leg.side} ${targetQty} ${target.leg.tradingSymbol} (triggered, ${targetLots} lots) + ` +
+    //     `${other.leg.side} ${otherQty} ${other.leg.tradingSymbol} (pair, ${otherLots} lots) | ${remarksTarget}`,
+    // );
 
     this.logger.warn(
       `${tag} placing ${target.leg.side} ${targetQty} ${target.leg.tradingSymbol} (triggered, ${targetLots} lots) + ` +
-        `${other.leg.side} ${otherQty} ${other.leg.tradingSymbol} (pair, ${otherLots} lots) | ${remarksTarget}`,
+        `${other.leg.side} ${otherQty} ${other.leg.tradingSymbol} (pair, ${otherLots} lots) | ${remarksTarget} | ` +
+        `Underlying Price: ${underlyingPrice}`,
     );
 
     this.lastOrderAt.set(id, Date.now());
@@ -369,6 +383,9 @@ export class AutoStradleNeutralizeDeltaService {
         return null;
       }
 
+      // Get underlying index price from RMS trade JSON
+      const underlyingPrice = Number(tradeJson.ltp ?? config.ltp ?? 0);
+
       // staleness guard
       const updatedStr = tradeJson.underlyingDayRange?.lastUpdatedIST;
       const updatedMs = updatedStr ? new Date(updatedStr).getTime() : NaN;
@@ -413,6 +430,7 @@ export class AutoStradleNeutralizeDeltaService {
           livePrice,
           liveValue,
           valueRatio: Number(leg.valueRatio),
+          underlyingPrice,
         });
       }
       return result;
