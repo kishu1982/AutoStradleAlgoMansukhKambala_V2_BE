@@ -987,8 +987,14 @@ export class AutoStradleRMSService implements OnModuleInit {
       // mean-based ratio (same formula as neutralize delta)
       const meanValue = (v1 + v2) / 2;
       const bothLive = v1 > 0 && v2 > 0;
-      leg1.valueRatioMean = bothLive ? v1 / meanValue : 0;
-      leg2.valueRatioMean = bothLive ? v2 / meanValue : 0;
+
+      // shown on frontend: leg value / mean value
+      leg1.valueRatio = bothLive ? v1 / meanValue : 0;
+      leg2.valueRatio = bothLive ? v2 / meanValue : 0;
+
+      // old leg / other leg formula, used only by the ratio exit
+      leg1.valueRatioCross = bothLive ? v1 / v2 : 0;
+      leg2.valueRatioCross = bothLive ? v2 / v1 : 0;
 
       // for invested ratio data
       // ── INVESTED VALUE RATIO (⭐ NEW) ──
@@ -1251,7 +1257,7 @@ runExitChecks()
       const type = this.getLegOptionType(leg);
       if (!type) continue; // can't tell CE/PE → can't pick a baseline
 
-      const liveRatio = Number(leg.valueRatio || 0);
+      const liveRatio = Number(leg.valueRatioCross || 0);
 
       // No live ratio yet (other leg has no live value / tick missing) → skip.
       if (!liveRatio) continue;
