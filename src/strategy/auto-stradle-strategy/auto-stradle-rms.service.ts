@@ -984,6 +984,12 @@ export class AutoStradleRMSService implements OnModuleInit {
       leg1.valueRatio = v2 > 0 ? v1 / v2 : 0;
       leg2.valueRatio = v1 > 0 ? v2 / v1 : 0;
 
+      // mean-based ratio (same formula as neutralize delta)
+      const meanValue = (v1 + v2) / 2;
+      const bothLive = v1 > 0 && v2 > 0;
+      leg1.valueRatioMean = bothLive ? v1 / meanValue : 0;
+      leg2.valueRatioMean = bothLive ? v2 / meanValue : 0;
+
       // for invested ratio data
       // ── INVESTED VALUE RATIO (⭐ NEW) ──
       const iv1 = Math.abs(leg1.investedValue || 0);

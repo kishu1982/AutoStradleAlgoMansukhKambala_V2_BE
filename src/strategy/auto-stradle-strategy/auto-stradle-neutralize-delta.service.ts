@@ -190,8 +190,11 @@ export class AutoStradleNeutralizeDeltaService {
     // const ratioA = a.liveValue / b.liveValue;
     // const ratioB = b.liveValue / a.liveValue;
     // use the json valueRatio when present, fall back to our own calculation
-    const ratioA = a.valueRatio > 0 ? a.valueRatio : a.liveValue / b.liveValue;
-    const ratioB = b.valueRatio > 0 ? b.valueRatio : b.liveValue / a.liveValue;
+    // ratio = leg liveValue / mean of both legs' liveValue
+    // (not using json valueRatio, so the trade decision always uses this formula)
+    const meanValue = (a.liveValue + b.liveValue) / 2;
+    const ratioA = a.liveValue / meanValue;
+    const ratioB = b.liveValue / meanValue;
 
     // 3) trigger: each leg is checked against ITS OWN trigger (CE / PE)
     const direction = config.neutralizeTriggerDirection ?? 'BELOW';
